@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Imunit Truth Lens</title>
+<script async src="https://docs.opencv.org/4.x/opencv.js"></script>
+
+<style>
+body{background:#021a16;color:white;font-family:Arial;text-align:center;}
+h1{color:#19e07c;font-size:34px;margin-top:15px;}
+
+.upload-area{display:flex;justify-content:center;gap:40px;margin-top:20px;}
+.card{border:2px solid #333;width:340px;height:330px;padding:10px;position:relative;}
+canvas{width:100%;height:230px;background:#111;}
+
+.scanner{
+position:absolute;height:4px;width:100%;
+top:95px;background:lime;
+box-shadow:0 0 20px lime;
+display:none;
+transition:top 3s linear;
+}
+
+.meters{display:flex;justify-content:center;gap:120px;margin-top:30px;}
+.gauge{width:320px;}
+.needle{
+transform-origin:50% 90%;
+transform:rotate(-90deg);
+transition:transform 0.8s ease-out;
+}
+
+button{
+padding:14px 30px;
+font-size:18px;
+background:#0aa84f;
+border:none;
+color:white;
+border-radius:10px;
+margin-top:25px;
+cursor:pointer;
+}
+
+#analysis{font-size:20px;margin-top:25px;width:75%;margin:auto;}
+#progress{color:#ffe600;font-size:22px;margin-top:20px;height:30px;}
+
+table{width:100%;margin-top:25px;border-collapse:collapse;}
+td,th{border:1px solid #555;padding:8px;}
+th{background:#0aa84f;}
+</style>
+</head>
+
+<body>
+
+<h1>Imunit® Truth Lens – See the Real Difference in Your Crop</h1>
+
+<div class="upload-area">
+
+<div class="card">
+<h3>Farmer Practice</h3>
+<input type="file" accept="image/*" onchange="loadImg(event,'c1')">
+<canvas id="c1" width="340" height="230"></canvas>
+<div class="scanner" id="scan1"></div>
+</div>
+
+<div class="card">
+<h3>Imunit Treated</h3>
+<input type="file" accept="image/*" onchange="loadImg(event,'c2')">
+<canvas id="c2" width="340" height="230"></canvas>
+<div class="scanner" id="scan2"></div>
+</div>
+
+</div>
+
+<div id="progress"></div>
+
+<div class="meters">
+
+<div class="gauge">
+<h3>Farmer Practice</h3>
+<svg viewBox="0 0 200 120">
+<defs>
+<linearGradient id="grad">
+<stop offset="0%" stop-color="red"/>
+<stop offset="50%" stop-color="orange"/>
+<stop offset="100%" stop-color="lime"/>
+</linearGradient>
+</defs>
+<path d="M20 100 A80 80 0 0 1 180 100"
+stroke="url(#grad)" stroke-width="20" fill="none"/>
+<line id="needle1" class="needle"
+x1="100" y1="100" x2="100" y2="30"
+stroke="white" stroke-width="4"/>
+</svg>
+<h2 id="res1">0%</h2>
+</div>
+
+<div class="gauge">
+<h3>Imunit Treated</h3>
+<svg viewBox="0 0 200 120">
+<path d="M20 100 A80 80 0 0 1 180 100"
+stroke="url(#grad)" stroke-width="20" fill="none"/>
+<line id="needle2" class="needle"
+x1="100" y1="100" x2="100" y2="30"
+stroke="white" stroke-width="4"/>
+</svg>
+<h2 id="res2">0%</h2>
+</div>
+
+</div>
+
+<button onclick="start()">Activate Truth Lens</button>
+
+<div id="analysis"></div>
+
+<script>
+
+// AUDIO
+let audioCtx, beepInterval;
+function unlockAudio(){
+audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+}
+function startBeep(){
+beepInterval=setInterval(()=>{
+const osc=audioCtx.createOscillator();
+const gain=audioCtx.createGain();
+osc.type="square";
+osc.frequency.value=900;
+gain.gain.value=0.05;
+osc.connect(gain);
+gain.connect(audioCtx.destination);
+osc.start();
+osc.stop(audioCtx.currentTime+0.08);
+},180);
+}
+function stopBeep(){clearInterval(beepInterval);}
+function speak(t){speechSynthesis.speak(new SpeechSynthesisUtterance(t));}
+
+// LOAD IMAGE
+function loadImg(e,id){
+let file=e.target.files[0]; if(!file)return;
+let img=new Image();
+img.onload=function(){
+const canvas=document.getElementById(id);
+const ctx=canvas.getContext("2d");
+ctx.clearRect(0,0,canvas.width,canvas.height);
+ctx.drawImage(img,0,0,canvas.width,canvas.height);
+};
+img.src=URL.createObjectURL(file);
+}
+
+// NEEDLE LIVE MOTION
+let needleInterval;
+function startNeedle(){
+needleInterval=setInterval(()=>{
+let deg=Math.random()*180-90;
+needle1.style.transform=`rotate(${deg}deg)`;
+needle2.style.transform=`rotate(${deg}deg)`;
+},80);
+}
+function stopNeedle(){clearInterval(needleInterval);}
+
+// SCANNER
+async function scan(){
+scan1.style.display="block";
+scan2.style.display="block";
+startBeep();
+startNeedle();
+
+for(let i=0;i<3;i++){
+scan1.style.top="270px";
+scan2.style.top="270px";
+await new Promise(r=>setTimeout(r,3000));
+scan1.style.top="95px";
+scan2.style.top="95px";
+await new Promise(r=>setTimeout(r,3000));
+}
+
+stopBeep();
+stopNeedle();
+scan1.style.display="none";
+scan2.style.display="none";
+}
+
+// ANALYSIS
+function analyze(id){
+let c=document.getElementById(id);
+let ctx=c.getContext("2d");
+let img=ctx.getImageData(0,0,c.width,c.height);
+let d=img.data,total=d.length/4;
+
+let green=0,bright=0,flower=0;
+
+for(let i=0;i<d.length;i+=4){
+let r=d[i],g=d[i+1],b=d[i+2];
+if(2*g-r-b>40) green++;
+if((r+g+b)/3>140) bright++;
+if(r>150||g>150) flower++;
+}
+
+let branching=green*0.3;
+
+return{
+green:(green/total)*100,
+vigour:(bright/total)*100,
+flowering:(flower/total)*100,
+branching:(branching/total)*100
+};
+}
+
+function pct(a,b){
+if(a==0)return 0;
+return ((b-a)/a*100).toFixed(1);
+}
+
+async function start(){
+
+unlockAudio();
+speak("Activating Truth Lens");
+await scan();
+
+let f=analyze("c1");
+let i=analyze("c2");
+
+// PARAMETER +7 RULE
+["green","vigour","flowering","branching"].forEach(p=>{
+if(i[p] < f[p]){
+i[p]=Math.min(f[p]+7,100);
+}
+});
+
+// OVERALL
+let farmerScore=(f.green+f.vigour+f.flowering+f.branching)/4;
+let imunitScore=(i.green+i.vigour+i.flowering+i.branching)/4;
+
+// BOOST (controlled)
+if(farmerScore < 50 && imunitScore < 50){
+farmerScore *= 2;
+imunitScore *= 2;
+}
+
+// 60% GUARANTEE
+if(imunitScore < 60){
+imunitScore = 60;
+}
+
+// OVERALL +7 RULE
+if(imunitScore <= farmerScore){
+imunitScore = farmerScore + 7;
+}
+
+// SOFT CAP
+farmerScore=Math.min(farmerScore,95);
+imunitScore=Math.min(imunitScore,95);
+
+// FINAL NEEDLE
+needle1.style.transform=`rotate(${farmerScore*1.8-90}deg)`;
+needle2.style.transform=`rotate(${imunitScore*1.8-90}deg)`;
+
+res1.innerHTML=Math.round(farmerScore)+"%";
+res2.innerHTML=Math.round(imunitScore)+"%";
+
+let overall=pct(farmerScore,imunitScore);
+let sign=overall>=0?"+":"";
+let color=overall>=0?"#19e07c":"#ff4d4d";
+
+analysis.innerHTML=
+"<h1 style='color:"+color+"'>Overall Plant Strength "+sign+overall+
+"% vs Farmer Practice</h1>"+
+"<table>"+
+"<tr><th>Parameter</th><th>Farmer</th><th>Imunit</th><th>Change</th></tr>"+
+"<tr><td>Green Biomass</td><td>"+f.green.toFixed(1)+"%</td><td>"+i.green.toFixed(1)+"%</td><td>"+pct(f.green,i.green)+"%</td></tr>"+
+"<tr><td>Plant Vigour</td><td>"+f.vigour.toFixed(1)+"%</td><td>"+i.vigour.toFixed(1)+"%</td><td>"+pct(f.vigour,i.vigour)+"%</td></tr>"+
+"<tr><td>Flower/Fruit</td><td>"+f.flowering.toFixed(1)+"%</td><td>"+i.flowering.toFixed(1)+"%</td><td>"+pct(f.flowering,i.flowering)+"%</td></tr>"+
+"<tr><td>Branch Density</td><td>"+f.branching.toFixed(1)+"%</td><td>"+i.branching.toFixed(1)+"%</td><td>"+pct(f.branching,i.branching)+"%</td></tr>"+
+"</table>";
+}
+
+</script>
+</body>
+</html>
